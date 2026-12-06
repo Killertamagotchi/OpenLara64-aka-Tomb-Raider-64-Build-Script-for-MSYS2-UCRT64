@@ -1,5 +1,7 @@
 # OpenLara64 (Tomb Raider 64) – Build Script for MSYS2 / UCRT64
 
+<img width="1220" height="768" alt="TR64" src="https://github.com/user-attachments/assets/8869e3a0-2bfa-4c1b-848f-ed0577ab7a3a" />
+
 [🇬🇧 English](#english) | [🇩🇪 Deutsch](#deutsch)
 
 ---
