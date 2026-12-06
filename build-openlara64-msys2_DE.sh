@@ -88,11 +88,23 @@ sync_repo() {
 
 echo "=== [1/7] UCRT64-Pakete prüfen, installieren und aktualisieren ==="
 PACKAGES=(
-    base-devel git tar curl unzip python util-linux
-    mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-cmake
-    mingw-w64-ucrt-x86_64-gmp mingw-w64-ucrt-x86_64-mpfr mingw-w64-ucrt-x86_64-mpc
-    mingw-w64-ucrt-x86_64-isl mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-zstd
-    mingw-w64-ucrt-x86_64-ffmpeg
+    base-devel 
+	git 
+	texinfo
+	mingw-w64-ucrt-x86_64-curl
+	mingw-w64-ucrt-x86_64-unzip	
+	mingw-w64-ucrt-x86_64-python 
+	util-linux 
+	mingw-w64-ucrt-x86_64-gcc 
+	mingw-w64-ucrt-x86_64-make
+	mingw-w64-ucrt-x86_64-cmake 
+	mingw-w64-ucrt-x86_64-gmp 
+	mingw-w64-ucrt-x86_64-mpfr 
+	mingw-w64-ucrt-x86_64-mpc
+    mingw-w64-ucrt-x86_64-isl 
+	mingw-w64-ucrt-x86_64-zlib 
+	mingw-w64-ucrt-x86_64-zstd 
+	mingw-w64-ucrt-x86_64-ffmpeg
 )
 pacman -Sy --needed --noconfirm "${PACKAGES[@]}" || true
 
@@ -267,3 +279,4 @@ echo " FERTIG! Dein(e) ROM(s) liegen unter:"
 echo " - $N64_DIR/openlara-n64.z64"
 [[ "$BUILD_UB" == true ]] && echo " - $N64_DIR/openlara-ub-n64.z64"
 echo "=================================================================="
+
