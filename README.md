@@ -1,0 +1,62 @@
+# OpenLara64 (Tomb Raider 64) – Build Script for MSYS2 / UCRT64
+
+[🇬🇧 English](#english) | [🇩🇪 Deutsch](#deutsch)
+
+---
+
+## English
+
+An automated build script for **MSYS2 / UCRT64** on Windows that downloads all required source repositories, compiles **OpenLara64** (Tomb Raider for the Nintendo 64), and builds the playable ROM.
+
+### Included Files
+
+* `Run_build-openlara64-msys2_EN.bat` – Windows batch launcher (English)
+* `build-openlara64-msys2_EN.sh` – MSYS2/UCRT64 shell build script (English)
+* `Run_build-openlara64-msys2_DE.bat` – Windows batch launcher (German)
+* `build-openlara64-msys2_DE.sh` – MSYS2/UCRT64 shell build script (German)
+
+### Prerequisites
+
+* **Windows** (64-bit)
+* **[MSYS2](https://msys2.org "MSYS2 official website")** installed (default path `C:\msys64` is recommended)
+
+### Providing the Game Files & Usage
+
+All required code repositories and toolchains are downloaded automatically by the script. However, to build the ROM, you must provide the **original Tomb Raider game files (DOS/Windows or PS1 version)** using one of the following two methods:
+
+* **Option 1 – Automatic Download via URL:**  
+  Open `build-openlara64-msys2_EN.sh` in a text editor before starting and enter a direct download URL to a `.tar.gz` archive containing your game files (DOS/Win or PS1 version) at the top of the script.
+* **Option 2 – Manual Copy during Build:**  
+  Leave the download URL empty and start the build by double-clicking **`Run_build-openlara64-msys2_EN.bat`**. As soon as the compilation process pauses at the corresponding prompt, copy your game files (DOS/Win or PS1 version) into the **`gamedata`** folder and press **Enter** to continue.
+
+*Disclaimer: This repository only contains build scripts and does not include any copyrighted game assets or ROMs. You must legally own the original game files.*
+
+---
+
+## Deutsch
+
+Ein automatisiertes Build-Skript für **MSYS2 / UCRT64** unter Windows, das alle benötigten Quellcode-Repositories automatisch herunterlädt, **OpenLara64** (Tomb Raider für den Nintendo 64) kompiliert und die spielbare ROM erstellt.
+
+### Enthaltene Dateien
+
+* `Run_build-openlara64-msys2_DE.bat` – Windows-Batch-Starter (Deutsch)
+* `build-openlara64-msys2_DE.sh` – MSYS2/UCRT64-Shell-Build-Skript (Deutsch)
+* `Run_build-openlara64-msys2_EN.bat` – Windows-Batch-Starter (Englisch)
+* `build-openlara64-msys2_EN.sh` – MSYS2/UCRT64-Shell-Build-Skript (Englisch)
+
+
+### Voraussetzungen
+
+* **Windows** (64-Bit)
+* Installiertes **[MSYS2](https://msys2.org "MSYS2 offizielle Webseite")** (Standardpfad `C:\msys64` wird empfohlen)
+
+### Spieldateien bereitstellen & Verwendung
+
+Alle benötigten Code-Repositories und Toolchains werden vom Skript vollautomatisch heruntergeladen. Für die Erstellung der ROM werden jedoch die **originalen Tomb Raider-Spieldateien (DOS/Windows- oder PS1-Version)** benötigt. Hierfür gibt es zwei Möglichkeiten:
+
+* **Möglichkeit 1 – Automatischer Download per URL:**  
+  Öffne `build-openlara64-msys2_DE.sh` vor dem Start in einem Texteditor und trage ganz am Anfang des Skripts eine Download-URL mit Direktlink zu einer `.tar.gz`-Datei ein, die deine Spieldateien (DOS/Win- oder PS1-Version) enthält.
+* **Möglichkeit 2 – Manuelles Kopieren während des Builds:**  
+  Lasse die Download-URL im Skript leer und starte den Vorgang per Doppelklick auf **`Run_build-openlara64-msys2_DE.bat`**. Sobald der Kompilierungsvorgang an der entsprechenden Stelle pausiert und dich dazu auffordert, kopiere deine Spieldateien (DOS/Win- oder PS1-Version) in den Ordner **`gamedata`** und bestätige anschließend mit **Enter**.
+
+*Rechtlicher Hinweis: Dieses Repository enthält ausschließlich Build-Skripte und keine urheberrechtlich geschützten Spieldateien oder fertigen ROMs.*
