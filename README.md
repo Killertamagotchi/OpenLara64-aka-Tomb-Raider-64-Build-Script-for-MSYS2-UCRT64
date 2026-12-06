@@ -31,6 +31,13 @@ All required code repositories and toolchains are downloaded automatically by th
 * **Option 2 – Manual Copy during Build:**  
   Leave the download URL empty and start the build by double-clicking **`Run_build-openlara64-msys2_EN.bat`**. As soon as the compilation process pauses at the corresponding prompt, copy your game files (DOS/Win or PS1 version) into the **`gamedata`** folder and press **Enter** to continue.
 
+### Sources & Credits
+This script automatically clones and builds the following upstream projects:
+
+* **[LibDragon](https://github.com/n64brew/libdragon.git)**
+* **[tiny3D](https://github.com/HailToDodongo/tiny3d.git)**
+* **[OpenLara64](https://github.com/daevangelion/OpenLara64.git)**
+
 *Disclaimer: This repository only contains build scripts and does not include any copyrighted game assets or ROMs. You must legally own the original game files.*
 
 ---
@@ -60,5 +67,12 @@ Alle benötigten Code-Repositories und Toolchains werden vom Skript vollautomati
   Öffne `build-openlara64-msys2_DE.sh` vor dem Start in einem Texteditor und trage ganz am Anfang des Skripts eine Download-URL mit Direktlink zu einer `.tar.gz`-Datei ein, die deine Spieldateien (DOS/Win- oder PS1-Version) enthält.
 * **Möglichkeit 2 – Manuelles Kopieren während des Builds:**  
   Lasse die Download-URL im Skript leer und starte den Vorgang per Doppelklick auf **`Run_build-openlara64-msys2_DE.bat`**. Sobald der Kompilierungsvorgang an der entsprechenden Stelle pausiert und dich dazu auffordert, kopiere deine Spieldateien (DOS/Win- oder PS1-Version) in den Ordner **`gamedata`** und bestätige anschließend mit **Enter**.
+
+### Quellen & Verwendete Projekte
+Dieses Skript klont und kompiliert automatisch die folgenden zugrunde liegenden Projekte:
+
+* **[LibDragon](https://github.com/n64brew/libdragon.git)**
+* **[tiny3D](https://github.com/HailToDodongo/tiny3d.git)**
+* **[OpenLara64](https://github.com/daevangelion/OpenLara64.git)**
 
 *Rechtlicher Hinweis: Dieses Repository enthält ausschließlich Build-Skripte und keine urheberrechtlich geschützten Spieldateien oder fertigen ROMs.*
