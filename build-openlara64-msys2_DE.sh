@@ -168,7 +168,8 @@ if [[ "$WITH_TINY3D" == true ]]; then
     echo "Kompiliere und installiere tiny3d & gltf_importer..."
     make -j"$JOBS"
     make install
-    make -C tools/gltf_importer -j"$JOBS" install
+    make -C tools/gltf_importer -j"$JOBS"
+    make -C tools/gltf_importer install || install -Cv -m 0755 tools/gltf_importer/gltf_to_t3d.exe "$N64_INST/bin/"
 else
     echo "=== [4/7] tiny3d übersprungen (--no-tiny3d) ==="
 fi
