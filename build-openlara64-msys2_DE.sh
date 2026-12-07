@@ -88,23 +88,23 @@ sync_repo() {
 
 echo "=== [1/7] UCRT64-Pakete prüfen, installieren und aktualisieren ==="
 PACKAGES=(
-    base-devel 
-	git 
-	texinfo
-	mingw-w64-ucrt-x86_64-curl
-	mingw-w64-ucrt-x86_64-unzip	
-	mingw-w64-ucrt-x86_64-python 
-	util-linux 
-	mingw-w64-ucrt-x86_64-gcc 
-	mingw-w64-ucrt-x86_64-make
-	mingw-w64-ucrt-x86_64-cmake 
-	mingw-w64-ucrt-x86_64-gmp 
-	mingw-w64-ucrt-x86_64-mpfr 
-	mingw-w64-ucrt-x86_64-mpc
-    mingw-w64-ucrt-x86_64-isl 
-	mingw-w64-ucrt-x86_64-zlib 
-	mingw-w64-ucrt-x86_64-zstd 
-	mingw-w64-ucrt-x86_64-ffmpeg
+    base-devel
+    git
+    texinfo
+    mingw-w64-ucrt-x86_64-curl
+    mingw-w64-ucrt-x86_64-unzip
+    mingw-w64-ucrt-x86_64-python
+    util-linux
+    mingw-w64-ucrt-x86_64-gcc
+    mingw-w64-ucrt-x86_64-make
+    mingw-w64-ucrt-x86_64-cmake
+    mingw-w64-ucrt-x86_64-gmp
+    mingw-w64-ucrt-x86_64-mpfr
+    mingw-w64-ucrt-x86_64-mpc
+    mingw-w64-ucrt-x86_64-isl
+    mingw-w64-ucrt-x86_64-zlib
+    mingw-w64-ucrt-x86_64-zstd
+    mingw-w64-ucrt-x86_64-ffmpeg
 )
 pacman -Sy --needed --noconfirm "${PACKAGES[@]}" || true
 
@@ -114,6 +114,7 @@ export PATH="$N64_INST/bin:$PATH"
 if ! grep -q "export N64_INST=" ~/.bashrc 2>/dev/null; then
     echo "export N64_INST=\"$INSTALL_PREFIX\"" >> ~/.bashrc
     echo 'export PATH="$N64_INST/bin:$PATH"' >> ~/.bashrc
+    echo "N64_INST wurde dauerhaft in ~/.bashrc eingetragen."
 fi
 
 echo "=== [3/7] libdragon prüfen, bauen & installieren ==="
@@ -122,26 +123,54 @@ sync_repo "$LIBDRAGON_REPO_URL" "$LIBDRAGON_BRANCH" "$LIBDRAGON_PATH" "$LIBDRAGO
 cd "$LIBDRAGON_PATH"
 
 if [[ "$REBUILD_TOOLCHAIN" == true || ! -f "$N64_INST/bin/mips64-elf-gcc.exe" ]]; then
-    chmod +x ./tools/build-toolchain.sh
-    ./tools/build-toolchain.sh
+    if [[ "$REBUILD_TOOLCHAIN" == true ]]; then
+        echo "--rebuild-toolchain aktiv: Baue MIPS64-Toolchain komplett neu..."
+    else
+        echo "MIPS64-Toolchain nicht gefunden. Starte Erst-Build (ca. 15-30 Min.)..."
+    fi
+
+    if [[ -f "./tools/build-toolchain.sh" ]]; then
+        # Workaround für MSYS2: System-Bibliotheken (gmp, mpfr, mpc) statt In-Tree-Build nutzen
+        git checkout -- ./tools/build-toolchain.sh 2>/dev/null || true
+        sed -i 's/^GMP_V=.*/GMP_V=""/; s/^MPC_V=.*/MPC_V=""/; s/^MPFR_V=.*/MPFR_V=""/' ./tools/build-toolchain.sh
+        rm -rf ./toolchain/gcc-*/gmp ./toolchain/gcc-*/mpfr ./toolchain/gcc-*/mpc 2>/dev/null || true
+
+        chmod +x ./tools/build-toolchain.sh
+        ./tools/build-toolchain.sh
+    else
+        echo "FEHLER: './tools/build-toolchain.sh' nicht gefunden!"
+        exit 1
+    fi
+else
+    echo "MIPS64-Toolchain bereits installiert (nutze --rebuild-toolchain zum Erzwingen eines Neubaus)."
 fi
 
+# Workaround für GCC 16 DWARF-Frame-Bug in n64sym.cpp anwenden
 if [[ -f "./tools/n64sym/n64sym.cpp" ]]; then
     git checkout -- ./tools/n64sym/n64sym.cpp 2>/dev/null || true
-    sed -i 's/assert(!a.frames.empty());/if (a.frames.empty()) break;/g' ./tools/n64sym/n64sym.cpp
+    if grep -q "assert(!a.frames.empty());" "./tools/n64sym/n64sym.cpp"; then
+        echo "Wende GCC-16-Kompatibilitätspatch für n64sym.cpp an..."
+        sed -i 's/assert(!a.frames.empty());/if (a.frames.empty()) break;/g' ./tools/n64sym/n64sym.cpp
+    fi
 fi
 
-make -j"$JOBS" && make install
-make -C tools -j"$JOBS" && make -C tools install
+echo "Kompiliere und installiere libdragon & Host-Tools (ohne zeitintensive Examples)..."
+make -j"$JOBS"
+make install
+make -C tools -j"$JOBS"
+make -C tools install
 
 if [[ "$WITH_TINY3D" == true ]]; then
     echo "=== [4/7] tiny3d prüfen, bauen & installieren ==="
     TINY3D_PATH="$SCRIPT_DIR/$TINY3D_DIR"
     sync_repo "$TINY3D_REPO_URL" "$TINY3D_BRANCH" "$TINY3D_PATH" "$TINY3D_DIR"
     cd "$TINY3D_PATH"
-    make -j"$JOBS" && make install
-	make -C tools/gltf_importer -j"$JOBS"
-	make -C tools/gltf_importer install
+    echo "Kompiliere und installiere tiny3d & gltf_importer..."
+    make -j"$JOBS"
+    make install
+    make -C tools/gltf_importer -j"$JOBS" install
+else
+    echo "=== [4/7] tiny3d übersprungen (--no-tiny3d) ==="
 fi
 echo "=== [5/7] OpenLara64 Repository prüfen, klonen oder aktualisieren ==="
 PROJECT_DIR="$SCRIPT_DIR/$OPENLARA_DIR"
@@ -260,14 +289,6 @@ fi
 
 if [[ "$BUILD_UB" == true ]]; then
     echo "Kompiliere Unfinished Business (openlara-ub-n64.z64)..."
-    ./docker-entrypoint.sh UB=1 -j"$JOBS"
-    if [[ ! -f "$N64_DIR/openlara-ub-n64.z64" ]]; then
-        ./docker-entrypoint.sh UB=1 -j1
-    fi
-fi
-
-if [[ "$BUILD_UB" == true ]]; then
-    echo "Kompiliere Unfinished Business (openlara-ub-n64.z64)..."
     ./docker-entrypoint.sh UB=1 N64SYM=true -j"$JOBS"
     if [[ ! -f "$N64_DIR/openlara-ub-n64.z64" ]]; then
         ./docker-entrypoint.sh UB=1 N64SYM=true -j1
@@ -279,4 +300,3 @@ echo " FERTIG! Dein(e) ROM(s) liegen unter:"
 echo " - $N64_DIR/openlara-n64.z64"
 [[ "$BUILD_UB" == true ]] && echo " - $N64_DIR/openlara-ub-n64.z64"
 echo "=================================================================="
-
