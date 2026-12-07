@@ -28,15 +28,23 @@ GAMEDATA_TAR_URL=""
 
 REBUILD_TOOLCHAIN=false
 WITH_TINY3D=true
-BUILD_UB=false
+BUILD_UB="auto"
 
 for arg in "$@"; do
     case "$arg" in
         --rebuild-toolchain) REBUILD_TOOLCHAIN=true ;;
         --no-tiny3d) WITH_TINY3D=false ;;
         --ub) BUILD_UB=true ;;
+        --no-ub) BUILD_UB=false ;;
         -h|--help)
-            echo "Verwendung: ./build_openlara64_all_in_one.sh [--rebuild-toolchain] [--no-tiny3d] [--ub]"
+            echo "Verwendung: ./build_openlara64_all_in_one.sh [OPTIONEN]"
+            echo ""
+            echo "Optionen:"
+            echo "  --rebuild-toolchain   Erzwingt das komplette Neukompilieren der MIPS64-Toolchain"
+            echo "  --no-tiny3d           Überspringt das Klonen/Kompilieren von tiny3d"
+            echo "  --ub                  Erzwingt den Build von Unfinished Business"
+            echo "  --no-ub               Überspringt Unfinished Business (auch wenn Daten da sind)"
+            echo "  -h, --help            Zeigt diese Hilfe an"
             exit 0
             ;;
         *)
@@ -130,7 +138,6 @@ if [[ "$REBUILD_TOOLCHAIN" == true || ! -f "$N64_INST/bin/mips64-elf-gcc.exe" ]]
     fi
 
     if [[ -f "./tools/build-toolchain.sh" ]]; then
-        # Workaround für MSYS2: System-Bibliotheken (gmp, mpfr, mpc) statt In-Tree-Build nutzen
         git checkout -- ./tools/build-toolchain.sh 2>/dev/null || true
         sed -i 's/^GMP_V=.*/GMP_V=""/; s/^MPC_V=.*/MPC_V=""/; s/^MPFR_V=.*/MPFR_V=""/' ./tools/build-toolchain.sh
         rm -rf ./toolchain/gcc-*/gmp ./toolchain/gcc-*/mpfr ./toolchain/gcc-*/mpc 2>/dev/null || true
@@ -145,7 +152,6 @@ else
     echo "MIPS64-Toolchain bereits installiert (nutze --rebuild-toolchain zum Erzwingen eines Neubaus)."
 fi
 
-# Workaround für GCC 16 DWARF-Frame-Bug in n64sym.cpp anwenden
 if [[ -f "./tools/n64sym/n64sym.cpp" ]]; then
     git checkout -- ./tools/n64sym/n64sym.cpp 2>/dev/null || true
     if grep -q "assert(!a.frames.empty());" "./tools/n64sym/n64sym.cpp"; then
@@ -154,7 +160,7 @@ if [[ -f "./tools/n64sym/n64sym.cpp" ]]; then
     fi
 fi
 
-echo "Kompiliere und installiere libdragon & Host-Tools (ohne zeitintensive Examples)..."
+echo "Kompiliere und installiere libdragon & Host-Tools..."
 make -j"$JOBS"
 make install
 make -C tools -j"$JOBS"
@@ -250,14 +256,35 @@ if [[ -d "$GAMEDATA_DIR/DATA" && ! -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
 fi
 
 # Dateinamen in TOMBENG/DATA in Kleinschreibung bringen (wichtig für GNU Make)
-if [[ -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
-    cd "$GAMEDATA_DIR/TOMBENG/DATA"
+DATA_PATH="$GAMEDATA_DIR/TOMBENG/DATA"
+if [[ -d "$DATA_PATH" ]]; then
+    cd "$DATA_PATH"
     for f in *; do
         lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
         if [[ "$f" != "$lower" ]]; then
             mv "$f" "$f.tmp" && mv "$f.tmp" "$lower"
         fi
     done
+fi
+
+# Automatische Prüfung auf Unfinished Business Add-on Dateien
+HAS_UB_FILES=false
+if [[ -f "$DATA_PATH/egypt.phd" && -f "$DATA_PATH/cat.phd" && -f "$DATA_PATH/end.phd" && -f "$DATA_PATH/end2.phd" ]]; then
+    HAS_UB_FILES=true
+fi
+
+if [[ "$BUILD_UB" == "auto" ]]; then
+    if [[ "$HAS_UB_FILES" == true ]]; then
+        echo "Unfinished Business Spieledaten erkannt – aktiviere Add-on Build automatisch."
+        BUILD_UB=true
+    else
+        echo "Keine Unfinished Business Spieledaten gefunden – überspringe Add-on Build."
+        BUILD_UB=false
+    fi
+elif [[ "$BUILD_UB" == true && "$HAS_UB_FILES" == false ]]; then
+    echo "WARNUNG: --ub wurde angegeben, aber es fehlen Add-on Dateien (egypt.phd, cat.phd, end.phd, end2.phd)."
+    echo "Überspringe Unfinished Business Build, um Fehler zu vermeiden."
+    BUILD_UB=false
 fi
 
 echo "=== [7/7] OpenLara64 ROM kompilieren ==="
@@ -270,7 +297,7 @@ fi
 
 N64_DIR="$PROJECT_DIR/n64_magma"
 cd "$N64_DIR"
-export ASSET_ROOT="$GAMEDATA_DIR/TOMBENG/DATA"
+export ASSET_ROOT="$DATA_PATH"
 
 if [[ -f "$N64_INST/bin/n64sym.exe" ]]; then
     mv -f "$N64_INST/bin/n64sym.exe" "$N64_INST/bin/n64sym.exe.disabled"
