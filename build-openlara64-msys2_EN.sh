@@ -28,15 +28,23 @@ GAMEDATA_TAR_URL=""
 
 REBUILD_TOOLCHAIN=false
 WITH_TINY3D=true
-BUILD_UB=false
+BUILD_UB="auto"
 
 for arg in "$@"; do
     case "$arg" in
         --rebuild-toolchain) REBUILD_TOOLCHAIN=true ;;
         --no-tiny3d) WITH_TINY3D=false ;;
         --ub) BUILD_UB=true ;;
+        --no-ub) BUILD_UB=false ;;
         -h|--help)
-            echo "Usage: ./build_openlara64_all_in_one.sh [--rebuild-toolchain] [--no-tiny3d] [--ub]"
+            echo "Usage: ./build_openlara64_all_in_one.sh [OPTIONS]"
+            echo ""
+            echo "Options:"
+            echo "  --rebuild-toolchain   Forces a complete rebuild of the MIPS64 toolchain"
+            echo "  --no-tiny3d           Skips cloning/compiling tiny3d"
+            echo "  --ub                  Forces the build of Unfinished Business"
+            echo "  --no-ub               Skips Unfinished Business (even if data is present)"
+            echo "  -h, --help            Shows this help message"
             exit 0
             ;;
         *)
@@ -54,7 +62,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "$SCRIPT_DIR" == *" "* ]]; then
     echo "ERROR: The path '$SCRIPT_DIR' contains spaces!"
-    echo "Please rename the folder (e.g., to 'TombRaider64') and try again."
+    echo "Please rename the folder (e.g., to 'TombRaider64') and run it again."
     exit 1
 fi
 
@@ -130,7 +138,6 @@ if [[ "$REBUILD_TOOLCHAIN" == true || ! -f "$N64_INST/bin/mips64-elf-gcc.exe" ]]
     fi
 
     if [[ -f "./tools/build-toolchain.sh" ]]; then
-        # Workaround for MSYS2: Use system libraries (gmp, mpfr, mpc) instead of in-tree build
         git checkout -- ./tools/build-toolchain.sh 2>/dev/null || true
         sed -i 's/^GMP_V=.*/GMP_V=""/; s/^MPC_V=.*/MPC_V=""/; s/^MPFR_V=.*/MPFR_V=""/' ./tools/build-toolchain.sh
         rm -rf ./toolchain/gcc-*/gmp ./toolchain/gcc-*/mpfr ./toolchain/gcc-*/mpc 2>/dev/null || true
@@ -145,16 +152,15 @@ else
     echo "MIPS64 toolchain already installed (use --rebuild-toolchain to force a rebuild)."
 fi
 
-# Apply workaround for GCC 16 DWARF frame bug in n64sym.cpp
 if [[ -f "./tools/n64sym/n64sym.cpp" ]]; then
     git checkout -- ./tools/n64sym/n64sym.cpp 2>/dev/null || true
     if grep -q "assert(!a.frames.empty());" "./tools/n64sym/n64sym.cpp"; then
-        echo "Applying GCC 16 compatibility patch for n64sym.cpp..."
+        echo "Applying GCC-16 compatibility patch for n64sym.cpp..."
         sed -i 's/assert(!a.frames.empty());/if (a.frames.empty()) break;/g' ./tools/n64sym/n64sym.cpp
     fi
 fi
 
-echo "Compiling and installing libdragon & host tools (skipping time-consuming examples)..."
+echo "Compiling and installing libdragon & host tools..."
 make -j"$JOBS"
 make install
 make -C tools -j"$JOBS"
@@ -165,14 +171,15 @@ if [[ "$WITH_TINY3D" == true ]]; then
     TINY3D_PATH="$SCRIPT_DIR/$TINY3D_DIR"
     sync_repo "$TINY3D_REPO_URL" "$TINY3D_BRANCH" "$TINY3D_PATH" "$TINY3D_DIR"
     cd "$TINY3D_PATH"
-    echo "Kompiliere und installiere tiny3d & gltf_importer..."
+    echo "Compiling and installing tiny3d & gltf_importer..."
     make -j"$JOBS"
     make install
     make -C tools/gltf_importer -j"$JOBS"
     make -C tools/gltf_importer install || install -Cv -m 0755 tools/gltf_importer/gltf_to_t3d.exe "$N64_INST/bin/"
 else
-    echo "=== [4/7] tiny3d übersprungen (--no-tiny3d) ==="
+    echo "=== [4/7] Skipping tiny3d (--no-tiny3d) ==="
 fi
+
 echo "=== [5/7] Checking, cloning, or updating OpenLara64 repository ==="
 PROJECT_DIR="$SCRIPT_DIR/$OPENLARA_DIR"
 
@@ -224,8 +231,8 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
         echo ""
         echo "   $GAMEDATA_DIR"
         echo ""
-        echo " Please copy your Tomb Raider 1 game data (e.g., the DATA, FMV"
-        echo " folders, and MP3 tracks) into this folder now."
+        echo " Please copy your Tomb Raider 1 game data (e.g. the"
+        echo " DATA, FMV folders and the MP3 tracks) into this directory now."
         echo "=================================================================="
         while true; do
             read -rp " Press [ENTER] once the files have been copied... "
@@ -233,16 +240,16 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
                 echo "Game data found! Continuing with the build..."
                 break
             else
-                echo "NOTE: The folder '$GAMEDATA_DIR' is still empty!"
-                echo "Please copy the files into it first, then press [ENTER] again."
+                echo "NOTICE: The folder '$GAMEDATA_DIR' is still empty!"
+                echo "Please copy the files into it first and press [ENTER] again."
             fi
         done
     fi
 else
-    echo "Folder '$GAMEDATA_DIR' already exists - skipping download/prompt."
+    echo "Folder '$GAMEDATA_DIR' already exists – skipping download/prompt."
 fi
 
-# Ensure folder structure for OpenLara64 (TOMBENG/DATA & TOMBENG/FMV)
+# Ensure directory structure for OpenLara64 (TOMBENG/DATA & TOMBENG/FMV)
 if [[ -d "$GAMEDATA_DIR/DATA" && ! -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
     mkdir -p "$GAMEDATA_DIR/TOMBENG"
     mv "$GAMEDATA_DIR/DATA" "$GAMEDATA_DIR/TOMBENG/"
@@ -250,14 +257,35 @@ if [[ -d "$GAMEDATA_DIR/DATA" && ! -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
 fi
 
 # Convert filenames in TOMBENG/DATA to lowercase (important for GNU Make)
-if [[ -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
-    cd "$GAMEDATA_DIR/TOMBENG/DATA"
+DATA_PATH="$GAMEDATA_DIR/TOMBENG/DATA"
+if [[ -d "$DATA_PATH" ]]; then
+    cd "$DATA_PATH"
     for f in *; do
         lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
         if [[ "$f" != "$lower" ]]; then
             mv "$f" "$f.tmp" && mv "$f.tmp" "$lower"
         fi
     done
+fi
+
+# Automatic check for Unfinished Business add-on files
+HAS_UB_FILES=false
+if [[ -f "$DATA_PATH/egypt.phd" && -f "$DATA_PATH/cat.phd" && -f "$DATA_PATH/end.phd" && -f "$DATA_PATH/end2.phd" ]]; then
+    HAS_UB_FILES=true
+fi
+
+if [[ "$BUILD_UB" == "auto" ]]; then
+    if [[ "$HAS_UB_FILES" == true ]]; then
+        echo "Unfinished Business game data detected – enabling add-on build automatically."
+        BUILD_UB=true
+    else
+        echo "No Unfinished Business game data found – skipping add-on build."
+        BUILD_UB=false
+    fi
+elif [[ "$BUILD_UB" == true && "$HAS_UB_FILES" == false ]]; then
+    echo "WARNING: --ub was specified, but add-on files (egypt.phd, cat.phd, end.phd, end2.phd) are missing."
+    echo "Skipping Unfinished Business build to prevent errors."
+    BUILD_UB=false
 fi
 
 echo "=== [7/7] Compiling OpenLara64 ROM ==="
@@ -270,7 +298,7 @@ fi
 
 N64_DIR="$PROJECT_DIR/n64_magma"
 cd "$N64_DIR"
-export ASSET_ROOT="$GAMEDATA_DIR/TOMBENG/DATA"
+export ASSET_ROOT="$DATA_PATH"
 
 if [[ -f "$N64_INST/bin/n64sym.exe" ]]; then
     mv -f "$N64_INST/bin/n64sym.exe" "$N64_INST/bin/n64sym.exe.disabled"
