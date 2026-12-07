@@ -165,12 +165,13 @@ if [[ "$WITH_TINY3D" == true ]]; then
     TINY3D_PATH="$SCRIPT_DIR/$TINY3D_DIR"
     sync_repo "$TINY3D_REPO_URL" "$TINY3D_BRANCH" "$TINY3D_PATH" "$TINY3D_DIR"
     cd "$TINY3D_PATH"
-    echo "Compiling and installing tiny3d & gltf_importer..."
+    echo "Kompiliere und installiere tiny3d & gltf_importer..."
     make -j"$JOBS"
     make install
-    make -C tools/gltf_importer -j"$JOBS" install
+    make -C tools/gltf_importer -j"$JOBS"
+    make -C tools/gltf_importer install || install -Cv -m 0755 tools/gltf_importer/gltf_to_t3d.exe "$N64_INST/bin/"
 else
-    echo "=== [4/7] Skipping tiny3d (--no-tiny3d) ==="
+    echo "=== [4/7] tiny3d übersprungen (--no-tiny3d) ==="
 fi
 echo "=== [5/7] Checking, cloning, or updating OpenLara64 repository ==="
 PROJECT_DIR="$SCRIPT_DIR/$OPENLARA_DIR"
