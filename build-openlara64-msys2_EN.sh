@@ -88,25 +88,24 @@ sync_repo() {
 
 echo "=== [1/7] Checking, installing, and updating UCRT64 packages ==="
 PACKAGES=(
-    base-devel 
-	git 
-	texinfo 
-	tar 
-	mingw-w64-ucrt-x86_64-curl
-	mingw-w64-ucrt-x86_64-unzip	
-	mingw-w64-ucrt-x86_64-python 
-	util-linux 
-	mingw-w64-ucrt-x86_64-gcc 
-	mingw-w64-ucrt-x86_64-make
-	mingw-w64-ucrt-x86_64-cmake 
-	mingw-w64-ucrt-x86_64-gmp 
-	mingw-w64-ucrt-x86_64-mpfr 
-	mingw-w64-ucrt-x86_64-mpc
-    mingw-w64-ucrt-x86_64-isl 
-	mingw-w64-ucrt-x86_64-zlib 
-	mingw-w64-ucrt-x86_64-zstd 
-	mingw-w64-ucrt-x86_64-ffmpeg
-	)
+    base-devel
+    git
+    texinfo
+    mingw-w64-ucrt-x86_64-curl
+    mingw-w64-ucrt-x86_64-unzip
+    mingw-w64-ucrt-x86_64-python
+    util-linux
+    mingw-w64-ucrt-x86_64-gcc
+    mingw-w64-ucrt-x86_64-make
+    mingw-w64-ucrt-x86_64-cmake
+    mingw-w64-ucrt-x86_64-gmp
+    mingw-w64-ucrt-x86_64-mpfr
+    mingw-w64-ucrt-x86_64-mpc
+    mingw-w64-ucrt-x86_64-isl
+    mingw-w64-ucrt-x86_64-zlib
+    mingw-w64-ucrt-x86_64-zstd
+    mingw-w64-ucrt-x86_64-ffmpeg
+)
 pacman -Sy --needed --noconfirm "${PACKAGES[@]}" || true
 
 echo "=== [2/7] Configuring environment variables (N64_INST) ==="
@@ -115,6 +114,7 @@ export PATH="$N64_INST/bin:$PATH"
 if ! grep -q "export N64_INST=" ~/.bashrc 2>/dev/null; then
     echo "export N64_INST=\"$INSTALL_PREFIX\"" >> ~/.bashrc
     echo 'export PATH="$N64_INST/bin:$PATH"' >> ~/.bashrc
+    echo "N64_INST has been permanently added to ~/.bashrc."
 fi
 
 echo "=== [3/7] Checking, building & installing libdragon ==="
@@ -123,28 +123,55 @@ sync_repo "$LIBDRAGON_REPO_URL" "$LIBDRAGON_BRANCH" "$LIBDRAGON_PATH" "$LIBDRAGO
 cd "$LIBDRAGON_PATH"
 
 if [[ "$REBUILD_TOOLCHAIN" == true || ! -f "$N64_INST/bin/mips64-elf-gcc.exe" ]]; then
-    chmod +x ./tools/build-toolchain.sh
-    ./tools/build-toolchain.sh
+    if [[ "$REBUILD_TOOLCHAIN" == true ]]; then
+        echo "--rebuild-toolchain active: Rebuilding MIPS64 toolchain from scratch..."
+    else
+        echo "MIPS64 toolchain not found. Starting initial build (approx. 15-30 mins)..."
+    fi
+
+    if [[ -f "./tools/build-toolchain.sh" ]]; then
+        # Workaround for MSYS2: Use system libraries (gmp, mpfr, mpc) instead of in-tree build
+        git checkout -- ./tools/build-toolchain.sh 2>/dev/null || true
+        sed -i 's/^GMP_V=.*/GMP_V=""/; s/^MPC_V=.*/MPC_V=""/; s/^MPFR_V=.*/MPFR_V=""/' ./tools/build-toolchain.sh
+        rm -rf ./toolchain/gcc-*/gmp ./toolchain/gcc-*/mpfr ./toolchain/gcc-*/mpc 2>/dev/null || true
+
+        chmod +x ./tools/build-toolchain.sh
+        ./tools/build-toolchain.sh
+    else
+        echo "ERROR: './tools/build-toolchain.sh' not found!"
+        exit 1
+    fi
+else
+    echo "MIPS64 toolchain already installed (use --rebuild-toolchain to force a rebuild)."
 fi
 
+# Apply workaround for GCC 16 DWARF frame bug in n64sym.cpp
 if [[ -f "./tools/n64sym/n64sym.cpp" ]]; then
     git checkout -- ./tools/n64sym/n64sym.cpp 2>/dev/null || true
-    sed -i 's/assert(!a.frames.empty());/if (a.frames.empty()) break;/g' ./tools/n64sym/n64sym.cpp
+    if grep -q "assert(!a.frames.empty());" "./tools/n64sym/n64sym.cpp"; then
+        echo "Applying GCC 16 compatibility patch for n64sym.cpp..."
+        sed -i 's/assert(!a.frames.empty());/if (a.frames.empty()) break;/g' ./tools/n64sym/n64sym.cpp
+    fi
 fi
 
-make -j"$JOBS" && make install
-make -C tools -j"$JOBS" && make -C tools install
+echo "Compiling and installing libdragon & host tools (skipping time-consuming examples)..."
+make -j"$JOBS"
+make install
+make -C tools -j"$JOBS"
+make -C tools install
 
 if [[ "$WITH_TINY3D" == true ]]; then
     echo "=== [4/7] Checking, building & installing tiny3d ==="
     TINY3D_PATH="$SCRIPT_DIR/$TINY3D_DIR"
     sync_repo "$TINY3D_REPO_URL" "$TINY3D_BRANCH" "$TINY3D_PATH" "$TINY3D_DIR"
     cd "$TINY3D_PATH"
-    make -j"$JOBS" && make install
-    make -C tools/gltf_importer -j"$JOBS"
-    make -C tools/gltf_importer install
+    echo "Compiling and installing tiny3d & gltf_importer..."
+    make -j"$JOBS"
+    make install
+    make -C tools/gltf_importer -j"$JOBS" install
+else
+    echo "=== [4/7] Skipping tiny3d (--no-tiny3d) ==="
 fi
-
 echo "=== [5/7] Checking, cloning, or updating OpenLara64 repository ==="
 PROJECT_DIR="$SCRIPT_DIR/$OPENLARA_DIR"
 
@@ -197,7 +224,7 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
         echo "   $GAMEDATA_DIR"
         echo ""
         echo " Please copy your Tomb Raider 1 game data (e.g., the DATA, FMV"
-        echo " folders, and the MP3 tracks) into this folder now."
+        echo " folders, and MP3 tracks) into this folder now."
         echo "=================================================================="
         while true; do
             read -rp " Press [ENTER] once the files have been copied... "
@@ -205,13 +232,13 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
                 echo "Game data found! Continuing with the build..."
                 break
             else
-                echo "NOTICE: The folder '$GAMEDATA_DIR' is still empty!"
+                echo "NOTE: The folder '$GAMEDATA_DIR' is still empty!"
                 echo "Please copy the files into it first, then press [ENTER] again."
             fi
         done
     fi
 else
-    echo "Folder '$GAMEDATA_DIR' already exists – skipping download/prompt."
+    echo "Folder '$GAMEDATA_DIR' already exists - skipping download/prompt."
 fi
 
 # Ensure folder structure for OpenLara64 (TOMBENG/DATA & TOMBENG/FMV)
@@ -262,14 +289,6 @@ fi
 
 if [[ "$BUILD_UB" == true ]]; then
     echo "Compiling Unfinished Business (openlara-ub-n64.z64)..."
-    ./docker-entrypoint.sh UB=1 -j"$JOBS"
-    if [[ ! -f "$N64_DIR/openlara-ub-n64.z64" ]]; then
-        ./docker-entrypoint.sh UB=1 -j1
-    fi
-fi
-
-if [[ "$BUILD_UB" == true ]]; then
-    echo "Compiling Unfinished Business (openlara-ub-n64.z64)..."
     ./docker-entrypoint.sh UB=1 N64SYM=true -j"$JOBS"
     if [[ ! -f "$N64_DIR/openlara-ub-n64.z64" ]]; then
         ./docker-entrypoint.sh UB=1 N64SYM=true -j1
@@ -281,4 +300,3 @@ echo " DONE! Your ROM(s) are located at:"
 echo " - $N64_DIR/openlara-n64.z64"
 [[ "$BUILD_UB" == true ]] && echo " - $N64_DIR/openlara-ub-n64.z64"
 echo "=================================================================="
-
