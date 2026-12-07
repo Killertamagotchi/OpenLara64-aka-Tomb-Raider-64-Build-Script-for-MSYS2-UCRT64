@@ -24,7 +24,9 @@ An automated build script for **MSYS2 / UCRT64** on Windows that downloads all r
 
 ### Providing the Game Files & Usage
 
-All required code repositories and toolchains are downloaded automatically by the script. However, to build the ROM, you must provide the **original Tomb Raider game files (DOS/Windows or PS1 version)** using one of the following two methods:
+All required code repositories and toolchains are downloaded automatically by the script. However, to build the ROM, you must provide the **original Tomb Raider game files (DOS/Windows or PS1 version)**   
+For the **Unfinished Business** add-on, the files `egypt.phd`, `cat.phd`, `end.phd`, and `end2.phd` must be copied from the DATA folder on the add-on CD.  
+using one of the following two methods:
 
 * **Option 1 – Automatic Download via URL:**  
   Open `build-openlara64-msys2_EN.sh` in a text editor before starting and enter a direct download URL to a `.tar.gz` archive containing your game files (DOS/Win or PS1 version) at the top of the script.
@@ -61,7 +63,9 @@ Ein automatisiertes Build-Skript für **MSYS2 / UCRT64** unter Windows, das alle
 
 ### Spieldateien bereitstellen & Verwendung
 
-Alle benötigten Code-Repositories und Toolchains werden vom Skript vollautomatisch heruntergeladen. Für die Erstellung der ROM werden jedoch die **originalen Tomb Raider-Spieldateien (DOS/Windows- oder PS1-Version)** benötigt. Hierfür gibt es zwei Möglichkeiten:
+Alle benötigten Code-Repositories und Toolchains werden vom Skript vollautomatisch heruntergeladen. Für die Erstellung der ROM werden jedoch die **originalen Tomb Raider-Spieldateien (DOS/Windows- oder PS1-Version)** benötigt.   
+Für das AddON **Unfinished Business** müssen die Dateien `egypt.phd`, `cat.phd`, `end.phd`, `end2.phd` aus dem Ordner DATA von der AddON CD kopiert werden.   
+Hierfür gibt es zwei Möglichkeiten:
 
 * **Möglichkeit 1 – Automatischer Download per URL:**  
   Öffne `build-openlara64-msys2_DE.sh` vor dem Start in einem Texteditor und trage ganz am Anfang des Skripts eine Download-URL mit Direktlink zu einer `.tar.gz`-Datei ein, die deine Spieldateien (DOS/Win- oder PS1-Version) enthält.
