@@ -113,6 +113,7 @@ PACKAGES=(
     mingw-w64-ucrt-x86_64-zlib
     mingw-w64-ucrt-x86_64-zstd
     mingw-w64-ucrt-x86_64-ffmpeg
+    mingw-w64-ucrt-x86_64-7zip
 )
 pacman -Sy --needed --noconfirm "${PACKAGES[@]}" || true
 
@@ -203,13 +204,159 @@ else
     fi
 fi
 
-echo "=== [6/7] Spieledaten prüfen, herunterladen oder manuell bereitstellen ==="
+echo "=== [6/7] Spieledaten prüfen, lokal suchen, herunterladen oder bereitstellen ==="
 GAMEDATA_DIR="$PROJECT_DIR/gamedata"
 
-if [[ ! -d "$GAMEDATA_DIR" ]]; then
-    if [[ -n "${GAMEDATA_TAR_URL:-}" && "$GAMEDATA_TAR_URL" != *"deine-url-hier"* ]]; then
+extract_or_copy_tr1() {
+    local src_dir="$1"
+    local dest_dir="$2"
+    mkdir -p "$dest_dir"
+
+    # Fall 1: Steam/GOG-Installation mit game.gog
+    local gog_bin=""
+    for candidate in "$src_dir/game.gog" "$src_dir/GAME.GOG" "$src_dir/TOMBRAID/game.gog" "$src_dir/TOMBRAID/GAME.GOG"; do
+        if [[ -f "$candidate" ]]; then
+            gog_bin="$candidate"
+            break
+        fi
+    done
+
+    if [[ -n "$gog_bin" ]]; then
+        echo "Steam/GOG game.gog gefunden ($gog_bin). Entpacke Spieledaten & kopiere MP3-Tracks..."
+        local bin_dir
+        bin_dir="$(dirname "$gog_bin")"
+
+        # 1. game.gog entpacken (damit TOMBENG/DATA und TOMBENG/FMV entstehen)
+        if ! 7z x "$gog_bin" -o"$dest_dir" -y >/dev/null 2>&1; then
+            echo "RAW-CD-Image erkannt (BIN/CUE). Konvertiere Sektoren in temporäres ISO..."
+            local tmp_iso="$SCRIPT_DIR/tr1_converted.iso"
+            python3 -c '
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, "rb") as f_in, open(dst, "wb") as f_out:
+    while True:
+        sector = f_in.read(2352)
+        if len(sector) < 2352:
+            break
+        offset = 24 if sector[15] == 2 else 16
+        f_out.write(sector[offset:offset+2048])
+' "$gog_bin" "$tmp_iso"
+
+            if ! 7z x "$tmp_iso" -o"$dest_dir" -y >/dev/null 2>&1; then
+                rm -f "$tmp_iso"
+                return 1
+            fi
+            rm -f "$tmp_iso"
+        fi
+
+        # 2. Alle .mp3-Tracks direkt nach gamedata/ kopieren
+        find "$src_dir" -maxdepth 2 -type f -iname "*.mp3" -exec cp -f {} "$dest_dir/" \;
+        return 0
+
+    fi
+
+    # Fall 2: Lose Ordner (DATA / FMV / TOMBENG) direkt vorhanden
+    if [[ -d "$src_dir/DATA" || -d "$src_dir/data" || -d "$src_dir/TOMBENG" ]]; then
+        echo "Kopiere lose Spieledaten aus: $src_dir"
+        cp -rf "$src_dir"/* "$dest_dir/"
+        return 0
+    fi
+
+    rmdir "$dest_dir" 2>/dev/null || true
+    return 1
+}
+
+find_local_tr1_installation() {
+    local search_paths=()
+
+    # Hilfsfunktion: Windows-Pfad sauber über cygpath in MSYS2-Pfad umwandeln und zur Liste hinzufügen
+    add_win_path() {
+        local win_p="$1"
+        # Steuerzeichen entfernen und doppelte Backslashes normalisieren
+        win_p=$(printf '%s' "$win_p" | tr -d '\r' | sed 's/\\\\/\\/g')
+        if [[ -n "$win_p" ]]; then
+            local unix_p
+            unix_p=$(cygpath -u "$win_p" 2>/dev/null || true)
+            if [[ -n "$unix_p" && -d "$unix_p" ]]; then
+                search_paths+=("$unix_p")
+            fi
+        fi
+    }
+
+    if command -v reg >/dev/null 2>&1; then
+        # ----------------------------------------------------------------------
+        # 1. STEAM: Direkt über Uninstall-Key der AppID 224960 (Tomb Raider I)
+        # ----------------------------------------------------------------------
+        local steam_app_dir
+        steam_app_dir=$(reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 224960" -v "InstallLocation" 2>/dev/null | grep -i "InstallLocation" | sed -E 's/.*REG_SZ[[:space:]]+//' || true)
+        add_win_path "$steam_app_dir"
+
+        # ----------------------------------------------------------------------
+        # 2. STEAM: Universell über HKCU SteamPath + libraryfolders.vdf
+        # ----------------------------------------------------------------------
+        local steam_root_win
+        steam_root_win=$(reg query "HKCU\\Software\\Valve\\Steam" -v "SteamPath" 2>/dev/null | grep -i "SteamPath" | sed -E 's/.*REG_SZ[[:space:]]+//' || true)
+        if [[ -n "$steam_root_win" ]]; then
+            local steam_root_unix
+            steam_root_unix=$(cygpath -u "$steam_root_win" 2>/dev/null || true)
+            
+            # Hauptbibliothek + alle weiteren Laufwerke aus libraryfolders.vdf auslesen
+            local steam_libs=("$steam_root_unix")
+            local vdf="$steam_root_unix/steamapps/libraryfolders.vdf"
+            if [[ -f "$vdf" ]]; then
+                while IFS= read -r lib_path; do
+                    local u_lib
+                    u_lib=$(cygpath -u "$lib_path" 2>/dev/null || true)
+                    [[ -n "$u_lib" ]] && steam_libs+=("$u_lib")
+                done < <(grep -oE '"path"[[:space:]]+"[^"]+"' "$vdf" | sed -E 's/"path"[[:space:]]+"([^"]+)"/\1/')
+            fi
+
+            for lib in "${steam_libs[@]}"; do
+                add_win_path "$lib/steamapps/common/Tomb Raider (I)"
+                add_win_path "$lib/steamapps/common/Tomb Raider 1"
+            done
+        fi
+
+        # ----------------------------------------------------------------------
+        # 3. GOG: Universelle Suche über alle installierten GOG-Games in der Registry
+        # ----------------------------------------------------------------------
+        for reg_base in "HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games" "HKLM\\SOFTWARE\\GOG.com\\Games"; do
+            while IFS= read -r game_key; do
+                game_key=$(printf '%s' "$game_key" | tr -d '\r')
+                [[ -z "$game_key" ]] && continue
+                
+                # Prüfen, ob GameName oder GameID zu Tomb Raider 1 passt
+                local game_info
+                game_info=$(reg query "$game_key" 2>/dev/null || true)
+                if printf '%s' "$game_info" | grep -qiE "Tomb Raider 1|Tomb Raider \(I\)|1207658924"; then
+                    local gog_path
+                    gog_path=$(printf '%s\n' "$game_info" | grep -iE "^[[:space:]]*path[[:space:]]+REG_SZ" | sed -E 's/.*REG_SZ[[:space:]]+//' || true)
+                    add_win_path "$gog_path"
+                fi
+            done < <(reg query "$reg_base" 2>/dev/null | grep -i "GOG.com\\\\Games\\\\" || true)
+        done
+    fi
+
+    # Gefundene Pfade (ohne Duplikate) prüfen und Spieledaten übernehmen
+    local checked=""
+    for p in "${search_paths[@]}"; do
+        [[ "$checked" == *"|$p|"* ]] && continue
+        checked="$checked|$p|"
+
+        echo "Lokale Installation über Registry gefunden: $p"
+        if extract_or_copy_tr1 "$p" "$GAMEDATA_DIR"; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+if [[ ! -d "$GAMEDATA_DIR" || -z "$(ls -A "$GAMEDATA_DIR" 2>/dev/null)" ]]; then
+    # 1. Priorität: Download-URL (falls eingetragen)
+    if [[ -n "${GAMEDATA_TAR_URL:-}" && "$GAMEDATA_TAR_URL" != *"deine-url-hier"* && "$GAMEDATA_TAR_URL" != *"deine-download-url"* ]]; then
         ARCHIVE_TMP="$SCRIPT_DIR/gamedata_download.tar.gz"
-        echo "Lade Spieledaten herunter von: $GAMEDATA_TAR_URL"
+        echo "Download-URL konfiguriert. Lade Spieledaten herunter von: $GAMEDATA_TAR_URL"
         curl -fL --progress-bar "$GAMEDATA_TAR_URL" -o "$ARCHIVE_TMP"
         echo "Entpacke Archiv nach $PROJECT_DIR..."
         tar -xzf "$ARCHIVE_TMP" -C "$PROJECT_DIR"
@@ -219,13 +366,20 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
             echo "FEHLER: Nach dem Entpacken wurde kein Ordner '$GAMEDATA_DIR' gefunden!" >&2
             exit 1
         fi
+
+    # 2. Priorität: Lokale Steam- oder GOG-Installation suchen
+    elif echo "Keine Download-URL hinterlegt. Suche nach lokaler Steam- oder GOG-Installation..." && find_local_tr1_installation; then
+        echo "Spieledaten erfolgreich aus lokaler Installation übernommen!"
+
+    # 3. Priorität: Manuelle Aufforderung
     else
         mkdir -p "$GAMEDATA_DIR"
         echo ""
         echo "=================================================================="
         echo " MANUELLE SPIELEDATEN ERFORDERLICH"
         echo "=================================================================="
-        echo " Es ist keine Download-URL für die Spieledaten hinterlegt."
+        echo " Es ist keine Download-URL hinterlegt und es wurde keine lokale"
+        echo " Steam- oder GOG-Installation von Tomb Raider 1 gefunden."
         echo " Der Zielordner wurde bereits für dich angelegt:"
         echo ""
         echo "   $GAMEDATA_DIR"
@@ -245,8 +399,9 @@ if [[ ! -d "$GAMEDATA_DIR" ]]; then
         done
     fi
 else
-    echo "Ordner '$GAMEDATA_DIR' ist bereits vorhanden – überspringe Download/Abfrage."
+    echo "Ordner '$GAMEDATA_DIR' ist bereits vorhanden – überspringe Download/Suche/Abfrage."
 fi
+
 
 # Ordnerstruktur für OpenLara64 sicherstellen (TOMBENG/DATA & TOMBENG/FMV)
 if [[ -d "$GAMEDATA_DIR/DATA" && ! -d "$GAMEDATA_DIR/TOMBENG/DATA" ]]; then
@@ -265,6 +420,38 @@ if [[ -d "$DATA_PATH" ]]; then
             mv "$f" "$f.tmp" && mv "$f.tmp" "$lower"
         fi
     done
+fi
+
+# Nicht benötigte DOS-Setup-/Programmdateien aus gamedata entfernen
+echo "Bereinige nicht benötigte Dateien im gamedata-Ordner..."
+if [[ -d "$GAMEDATA_DIR" ]]; then
+    shopt -s nocasematch nullglob
+    for item in "$GAMEDATA_DIR"/*; do
+        base="$(basename "$item")"
+        case "$base" in
+            TOMBENG|*.mp3|*.ogg)
+                # Diese Dateien/Ordner behalten
+                ;;
+            *)
+                rm -rf "$item"
+                ;;
+        esac
+    done
+
+    if [[ -d "$GAMEDATA_DIR/TOMBENG" ]]; then
+        for subitem in "$GAMEDATA_DIR/TOMBENG"/*; do
+            subbase="$(basename "$subitem")"
+            case "$subbase" in
+                DATA|FMV)
+                    # Diese Unterordner behalten
+                    ;;
+                *)
+                    rm -rf "$subitem"
+                    ;;
+            esac
+        done
+    fi
+    shopt -u nocasematch nullglob
 fi
 
 # Automatische Prüfung auf Unfinished Business Add-on Dateien
