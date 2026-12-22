@@ -12,9 +12,9 @@ An automated build script for **MSYS2 / UCRT64** on Windows that downloads all r
 
 ### Included Files
 
-* `Run_build-openlara64-msys2_EN.bat` – Windows batch launcher (English)
+* `build-openlara64-msys2_EN.bat` – Windows batch launcher (English)
 * `build-openlara64-msys2_EN.sh` – MSYS2/UCRT64 shell build script (English)
-* `Run_build-openlara64-msys2_DE.bat` – Windows batch launcher (German)
+* `build-openlara64-msys2_DE.bat` – Windows batch launcher (German)
 * `build-openlara64-msys2_DE.sh` – MSYS2/UCRT64 shell build script (German)
 
 ### Prerequisites
@@ -52,9 +52,9 @@ Ein automatisiertes Build-Skript für **MSYS2 / UCRT64** unter Windows, das alle
 
 ### Enthaltene Dateien
 
-* `Run_build-openlara64-msys2_DE.bat` – Windows-Batch-Starter (Deutsch)
+* `build-openlara64-msys2_DE.bat` – Windows-Batch-Starter (Deutsch)
 * `build-openlara64-msys2_DE.sh` – MSYS2/UCRT64-Shell-Build-Skript (Deutsch)
-* `Run_build-openlara64-msys2_EN.bat` – Windows-Batch-Starter (Englisch)
+* `build-openlara64-msys2_EN.bat` – Windows-Batch-Starter (Englisch)
 * `build-openlara64-msys2_EN.sh` – MSYS2/UCRT64-Shell-Build-Skript (Englisch)
 
 
